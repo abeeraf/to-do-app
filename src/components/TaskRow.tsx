@@ -20,7 +20,7 @@ export function TaskRow({ task, list, showList, selected, draggable, onToggle, o
   });
 
   const overdue = !task.done && task.due != null && daysUntil(task.due) < 0;
-  const hasNotes = task.notes.replace(/<[^>]*>/g, '').trim().length > 0;
+  const description = notesPreview(task.notes);
 
   return (
     <li
@@ -62,10 +62,10 @@ export function TaskRow({ task, list, showList, selected, draggable, onToggle, o
 
       <div className="task-row__body">
         <div className="task-row__title">{task.title || <span className="muted">Untitled</span>}</div>
-        {(task.due || hasNotes || (showList && list)) && (
+        {description && <div className="task-row__desc">{description}</div>}
+        {(task.due || (showList && list)) && (
           <div className="task-row__meta">
             {task.due && <span className={`chip${overdue ? ' chip--overdue' : ''}`}>📅 {formatDue(task.due)}</span>}
-            {hasNotes && <span className="chip">📝 Notes</span>}
             {showList && list && (
               <span className="chip">
                 <span className="chip__dot" style={{ background: list.color }} />
@@ -79,4 +79,14 @@ export function TaskRow({ task, list, showList, selected, draggable, onToggle, o
       {task.priority !== 'none' && <span className={`prio-flag prio-flag--${task.priority}`} title={`${task.priority} priority`} />}
     </li>
   );
+}
+
+/** Plain-text preview of the rich-text description (first ~140 characters). */
+function notesPreview(html: string): string {
+  if (!html) return '';
+  const text = new DOMParser()
+    .parseFromString(html.replace(/<\/(p|h2|li)>/g, ' </$1>'), 'text/html')
+    .body.textContent?.replace(/\s+/g, ' ')
+    .trim() ?? '';
+  return text.length > 140 ? `${text.slice(0, 140).trimEnd()}…` : text;
 }

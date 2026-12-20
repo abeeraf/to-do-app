@@ -106,7 +106,8 @@ export function TaskDetail({ task, lists, dispatch, onClose }: Props) {
       </div>
 
       <div className="detail__notes">
-        <RichEditor key={task.id} value={task.notes} onChange={(notes) => update({ notes })} />
+        <div className="detail__label">Description</div>
+        <RichEditor key={task.id} value={task.notes} onChange={(notes) => update({ notes })} placeholder="Add a description: details, links, steps…" />
       </div>
 
       <div className="detail__footer">

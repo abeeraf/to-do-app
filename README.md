@@ -11,7 +11,7 @@ Tasks get rich-text notes with custom sizes, colours and highlights, and you can
 - **Smart views:** Today (including overdue tasks), Upcoming, All tasks and Completed
 - **Custom lists** with an emoji and a colour (double-click a list to edit it)
 - **Natural-language quick add:** type `Call library tomorrow !high` and the app sets the due date and priority for you
-- **Rich-text notes:** bold, italic, underline, headings, lists, font sizes, text colours and highlights
+- **Task descriptions** with rich text, previewed under each task: bold, italic, underline, headings, lists, font sizes, text colours and highlights
 - **Priorities and colour labels** so important tasks stand out
 - **Drag-and-drop reordering**, with mouse or keyboard
 - **Light, dark or system theme**

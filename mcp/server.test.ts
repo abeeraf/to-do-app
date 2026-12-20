@@ -29,7 +29,18 @@ describe('MCP connector', () => {
   it('exposes the task tools', async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
-      ['add_task', 'complete_task', 'create_list', 'delete_task', 'list_lists', 'list_tasks', 'update_task'],
+      [
+        'add_habit',
+        'add_task',
+        'check_habit',
+        'complete_task',
+        'create_list',
+        'delete_task',
+        'list_habits',
+        'list_lists',
+        'list_tasks',
+        'update_task',
+      ],
     );
   });
 
@@ -70,6 +81,23 @@ describe('MCP connector', () => {
     const found = await call('list_tasks', { search: 'sunscreen' });
     expect(found.tasks).toHaveLength(1);
     expect(found.tasks[0].list).toBe('Errands');
+  });
+});
+
+describe('repeating tasks and habits', () => {
+  it('completing a repeating task creates the next occurrence', async () => {
+    const { created } = await call('add_task', { title: 'Workout', repeat: { freq: 'daily' } });
+    expect(created.repeats).toBe('Every day');
+    const res = await call('complete_task', { id: created.id });
+    expect(res.next_occurrence).toMatchObject({ title: 'Workout', done: false, repeats: 'Every day' });
+    expect((await call('list_tasks', { view: 'all' })).count).toBe(1);
+  });
+
+  it('adds and checks off habits', async () => {
+    await call('add_habit', { name: 'Read Quran', emoji: '📖' });
+    const { updated } = await call('check_habit', { habit: 'read quran' });
+    expect(updated).toMatchObject({ done_today: true, streak: 1 });
+    expect((await call('list_habits')).habits).toHaveLength(1);
   });
 });
 

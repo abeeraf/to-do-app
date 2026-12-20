@@ -1,6 +1,7 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { daysUntil, formatDue } from '../dates';
+import { describeRepeat } from '../recurrence';
 import type { List, Task } from '../types';
 
 interface Props {
@@ -63,9 +64,10 @@ export function TaskRow({ task, list, showList, selected, draggable, onToggle, o
       <div className="task-row__body">
         <div className="task-row__title">{task.title || <span className="muted">Untitled</span>}</div>
         {description && <div className="task-row__desc">{description}</div>}
-        {(task.due || (showList && list)) && (
+        {(task.due || task.repeat || (showList && list)) && (
           <div className="task-row__meta">
             {task.due && <span className={`chip${overdue ? ' chip--overdue' : ''}`}>📅 {formatDue(task.due)}</span>}
+            {task.repeat && !task.done && <span className="chip">🔁 {describeRepeat(task.repeat)}</span>}
             {showList && list && (
               <span className="chip">
                 <span className="chip__dot" style={{ background: list.color }} />

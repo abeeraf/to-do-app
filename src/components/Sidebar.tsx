@@ -1,4 +1,6 @@
 import { useState, type Dispatch } from 'react';
+import { today } from '../dates';
+import { isDone, isScheduled } from '../recurrence';
 import { countOpen, LIST_COLORS, uid, type Action } from '../store';
 import type { AppState, Selection, SmartView } from '../types';
 
@@ -6,6 +8,7 @@ const SMART_VIEWS: { view: SmartView; label: string; icon: string }[] = [
   { view: 'today', label: 'Today', icon: '☀️' },
   { view: 'upcoming', label: 'Upcoming', icon: '📅' },
   { view: 'all', label: 'All tasks', icon: '📋' },
+  { view: 'habits', label: 'Habits', icon: '🔥' },
   { view: 'completed', label: 'Completed', icon: '✅' },
 ];
 
@@ -59,7 +62,13 @@ export function Sidebar({ state, dispatch, selection, onSelect }: Props) {
       <nav className="sidebar__section">
         {SMART_VIEWS.map(({ view, label, icon }) => {
           const sel: Selection = { kind: 'smart', view };
-          const count = view === 'completed' ? 0 : countOpen(state.tasks, sel);
+          const now = today();
+          const count =
+            view === 'completed'
+              ? 0
+              : view === 'habits'
+                ? state.habits.filter((h) => isScheduled(h, now) && !isDone(h, now)).length
+                : countOpen(state.tasks, sel);
           return (
             <button key={view} className={`nav-item${isSel(sel) ? ' is-active' : ''}`} onClick={() => onSelect(sel)}>
               <span className="nav-item__icon">{icon}</span>

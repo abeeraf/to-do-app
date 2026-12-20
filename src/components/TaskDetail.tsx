@@ -1,6 +1,8 @@
 import type { Dispatch } from 'react';
 import type { Action } from '../store';
-import type { List, Priority, Task } from '../types';
+import { today } from '../dates';
+import { firstDue, WEEKDAYS_MON_FIRST, weekdayShort } from '../recurrence';
+import type { List, Priority, Repeat, Task } from '../types';
 import { RichEditor } from './RichEditor';
 
 const PRIORITIES: { value: Priority; label: string }[] = [
@@ -9,6 +11,16 @@ const PRIORITIES: { value: Priority; label: string }[] = [
   { value: 'medium', label: 'Medium' },
   { value: 'high', label: 'High' },
 ];
+
+type RepeatChoice = 'never' | 'daily' | 'weekdays' | 'weekly' | 'monthly';
+
+function choiceOf(r: Repeat | null | undefined): RepeatChoice {
+  if (!r) return 'never';
+  if (r.freq === 'weekly' && r.weekdays?.length === 5 && [1, 2, 3, 4, 5].every((d) => r.weekdays!.includes(d))) {
+    return 'weekdays';
+  }
+  return r.freq;
+}
 
 const ACCENTS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#0ea5e9', '#6366f1', '#a855f7', '#ec4899'];
 
@@ -21,6 +33,28 @@ interface Props {
 
 export function TaskDetail({ task, lists, dispatch, onClose }: Props) {
   const update = (patch: Partial<Task>) => dispatch({ type: 'updateTask', id: task.id, patch });
+
+  const setRepeat = (choice: RepeatChoice) => {
+    const rules: Record<RepeatChoice, Repeat | null> = {
+      never: null,
+      daily: { freq: 'daily', interval: 1 },
+      weekdays: { freq: 'weekly', interval: 1, weekdays: [1, 2, 3, 4, 5] },
+      weekly: { freq: 'weekly', interval: 1, weekdays: task.due ? [] : [new Date().getDay()] },
+      monthly: { freq: 'monthly', interval: 1 },
+    };
+    const repeat = rules[choice];
+    // A repeating task needs a date to repeat from.
+    update({ repeat, ...(repeat && !task.due ? { due: firstDue(repeat, today()) } : {}) });
+  };
+
+  const toggleWeekday = (d: number) => {
+    if (!task.repeat) return;
+    const current = task.repeat.weekdays ?? [];
+    const weekdays = current.includes(d) ? current.filter((x) => x !== d) : [...current, d].sort();
+    update({ repeat: { ...task.repeat, weekdays } });
+  };
+
+  const repeatChoice = choiceOf(task.repeat);
 
   return (
     <aside className="detail" aria-label="Task details">
@@ -72,6 +106,32 @@ export function TaskDetail({ task, lists, dispatch, onClose }: Props) {
             )}
           </div>
         </label>
+
+        <div className="field">
+          <span>Repeat</span>
+          <div className="field__stack">
+            <select value={repeatChoice} onChange={(e) => setRepeat(e.target.value as RepeatChoice)}>
+              <option value="never">Never</option>
+              <option value="daily">Every day</option>
+              <option value="weekdays">Weekdays (Mon–Fri)</option>
+              <option value="weekly">Weekly…</option>
+              <option value="monthly">Monthly</option>
+            </select>
+            {repeatChoice === 'weekly' && (
+              <div className="day-picker">
+                {WEEKDAYS_MON_FIRST.map((d) => (
+                  <button
+                    key={d}
+                    className={`day-picker__day${task.repeat?.weekdays?.includes(d) ? ' is-active' : ''}`}
+                    onClick={() => toggleWeekday(d)}
+                  >
+                    {weekdayShort(d).slice(0, 2)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
 
         <div className="field">
           <span>Priority</span>

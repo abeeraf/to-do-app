@@ -4,9 +4,10 @@
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { today } from '../src/dates';
+import { addDays, today } from '../src/dates';
+import { describeRepeat, firstDue, isDone, isScheduled, streak } from '../src/recurrence';
 import { LIST_COLORS, selectTasks, uid } from '../src/store';
-import type { AppState, List, Selection, Task } from '../src/types';
+import type { AppState, Habit, List, Repeat, Selection, Task } from '../src/types';
 import { htmlToText, textToHtml, TaskRepository } from './repository';
 
 const DATE = z
@@ -14,6 +15,40 @@ const DATE = z
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
   .describe('Date as YYYY-MM-DD in the user’s local time');
 const PRIORITY = z.enum(['none', 'low', 'medium', 'high']);
+const WEEKDAYS = z
+  .array(z.number().int().min(0).max(6))
+  .describe('Weekdays, 0 = Sunday … 6 = Saturday');
+const REPEAT = z
+  .object({
+    freq: z.enum(['daily', 'weekly', 'monthly']),
+    interval: z.number().int().min(1).optional().describe('Every N days/weeks/months (default 1)'),
+    weekdays: WEEKDAYS.optional().describe('For weekly: which days, e.g. [1,3,5] for Mon/Wed/Fri'),
+  })
+  .describe('Make the task repeat. Completing it creates the next copy automatically.');
+
+function toRepeat(r: z.infer<typeof REPEAT>): Repeat {
+  return { freq: r.freq, interval: r.interval ?? 1, ...(r.weekdays ? { weekdays: r.weekdays } : {}) };
+}
+
+function habitView(h: Habit, now: string) {
+  return {
+    id: h.id,
+    name: h.name,
+    emoji: h.emoji,
+    days: h.days,
+    scheduled_today: isScheduled(h, now),
+    done_today: isDone(h, now),
+    streak: streak(h, now),
+    last_7_days: Array.from({ length: 7 }, (_, i) => addDays(now, i - 6)).filter((d) => isDone(h, d)),
+  };
+}
+
+function findHabit(state: AppState, ref: string): Habit {
+  const q = ref.trim().toLowerCase();
+  const habit = state.habits.find((h) => h.id === ref || h.name.toLowerCase() === q);
+  if (!habit) throw new Error(`No habit "${ref}". Habits: ${state.habits.map((h) => h.name).join(', ') || 'none yet'}`);
+  return habit;
+}
 
 function findList(state: AppState, ref: string): List {
   const q = ref.trim().toLowerCase();
@@ -39,8 +74,16 @@ function view(task: Task, state: AppState) {
     list: state.lists.find((l) => l.id === task.listId)?.name ?? task.listId,
     due: task.due ?? undefined,
     priority: task.priority === 'none' ? undefined : task.priority,
+    repeats: task.repeat ? describeRepeat(task.repeat) : undefined,
     done: task.done,
   };
+}
+
+/** For a completed repeating task, describe the next copy it created. */
+function nextCopy(state: AppState, id: string) {
+  const nextId = findTask(state, id).nextId;
+  const next = nextId ? state.tasks.find((t) => t.id === nextId) : undefined;
+  return next ? { next_occurrence: view(next, state) } : {};
 }
 
 function result(data: unknown) {
@@ -51,7 +94,7 @@ function result(data: unknown) {
 
 export function createServer(repo: TaskRepository = new TaskRepository()): McpServer {
   const server = new McpServer(
-    { name: 'to-do-app', version: '0.2.0' },
+    { name: 'to-do-app', version: '0.3.0' },
     {
       instructions:
         "Tools for the user's personal to-do list app. Use list_tasks before updating or " +
@@ -121,19 +164,22 @@ export function createServer(repo: TaskRepository = new TaskRepository()): McpSe
         list: z.string().optional().describe('List name or id; defaults to the first list'),
         due: DATE.optional(),
         priority: PRIORITY.optional(),
+        repeat: REPEAT.optional(),
       },
     },
-    async ({ title, description, list, due, priority }) => {
+    async ({ title, description, list, due, priority, repeat }) => {
       const before = repo.read();
       const listId = list ? findList(before, list).id : before.lists[0].id;
+      const rule = repeat ? toRepeat(repeat) : null;
       const next = repo.apply({
         type: 'addTask',
         task: {
           title: title.trim(),
           listId,
           notes: description ? textToHtml(description) : '',
-          due: due ?? null,
+          due: due ?? (rule ? firstDue(rule) : null),
           priority: priority ?? 'none',
+          repeat: rule,
         },
       });
       return result({ created: view(next.tasks[0], next) });
@@ -154,11 +200,12 @@ export function createServer(repo: TaskRepository = new TaskRepository()): McpSe
         list: z.string().optional(),
         due: DATE.nullable().optional(),
         priority: PRIORITY.optional(),
+        repeat: REPEAT.nullable().optional().describe('Pass null to stop repeating'),
         done: z.boolean().optional(),
       },
       annotations: { idempotentHint: true },
     },
-    async ({ id, title, description, list, due, priority, done }) => {
+    async ({ id, title, description, list, due, priority, repeat, done }) => {
       const state = repo.read();
       const task = findTask(state, id);
       const patch: Partial<Task> = {};
@@ -167,12 +214,12 @@ export function createServer(repo: TaskRepository = new TaskRepository()): McpSe
       if (list !== undefined) patch.listId = findList(state, list).id;
       if (due !== undefined) patch.due = due;
       if (priority !== undefined) patch.priority = priority;
-      if (done !== undefined && done !== task.done) {
-        patch.done = done;
-        patch.completedAt = done ? Date.now() : null;
-      }
-      const next = repo.apply({ type: 'updateTask', id, patch });
-      return result({ updated: view(findTask(next, id), next) });
+      if (repeat !== undefined) patch.repeat = repeat ? toRepeat(repeat) : null;
+      const actions: Parameters<typeof repo.apply> = [{ type: 'updateTask', id, patch }];
+      // Toggling goes through the app's logic so repeating tasks get their next copy.
+      if (done !== undefined && done !== task.done) actions.push({ type: 'toggleTask', id });
+      const next = repo.apply(...actions);
+      return result({ updated: view(findTask(next, id), next), ...nextCopy(next, id) });
     },
   );
 
@@ -186,11 +233,8 @@ export function createServer(repo: TaskRepository = new TaskRepository()): McpSe
     },
     async ({ id, done = true }) => {
       const task = findTask(repo.read(), id);
-      const next =
-        task.done === done
-          ? repo.read()
-          : repo.apply({ type: 'updateTask', id, patch: { done, completedAt: done ? Date.now() : null } });
-      return result({ updated: view(findTask(next, id), next) });
+      const next = task.done === done ? repo.read() : repo.apply({ type: 'toggleTask', id });
+      return result({ updated: view(findTask(next, id), next), ...nextCopy(next, id) });
     },
   );
 
@@ -232,6 +276,60 @@ export function createServer(repo: TaskRepository = new TaskRepository()): McpSe
       };
       repo.apply({ type: 'addList', list });
       return result({ created: list });
+    },
+  );
+
+  server.registerTool(
+    'list_habits',
+    {
+      title: 'List habits',
+      description: 'Show daily habits (e.g. workout, reading) with today’s status, streaks and the last 7 days.',
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const state = repo.read();
+      const now = today();
+      return result({ today: now, habits: state.habits.map((h) => habitView(h, now)) });
+    },
+  );
+
+  server.registerTool(
+    'add_habit',
+    {
+      title: 'Add habit',
+      description: 'Create a habit to track with a streak.',
+      inputSchema: {
+        name: z.string().min(1),
+        emoji: z.string().optional(),
+        days: WEEKDAYS.optional().describe('Scheduled weekdays; defaults to every day'),
+      },
+    },
+    async ({ name, emoji, days }) => {
+      const next = repo.apply({
+        type: 'addHabit',
+        habit: { name: name.trim(), ...(emoji ? { emoji } : {}), ...(days ? { days: [...days].sort() } : {}) },
+      });
+      return result({ created: habitView(next.habits[next.habits.length - 1], today()) });
+    },
+  );
+
+  server.registerTool(
+    'check_habit',
+    {
+      title: 'Check off habit',
+      description: 'Mark a habit as done (or not done) for a day. Defaults to today.',
+      inputSchema: {
+        habit: z.string().describe('Habit name or id'),
+        date: DATE.optional(),
+        done: z.boolean().optional().describe('Defaults to true'),
+      },
+      annotations: { idempotentHint: true },
+    },
+    async ({ habit, date, done = true }) => {
+      const h = findHabit(repo.read(), habit);
+      const day = date ?? today();
+      const next = isDone(h, day) === done ? repo.read() : repo.apply({ type: 'toggleHabit', id: h.id, date: day });
+      return result({ updated: habitView(findHabit(next, h.id), today()) });
     },
   );
 

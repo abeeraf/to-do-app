@@ -7,7 +7,7 @@ const NOW = '2026-12-19';
 
 describe('parseQuickAdd', () => {
   it('returns plain titles untouched', () => {
-    expect(parseQuickAdd('Buy a black hoodie', NOW)).toEqual({ title: 'Buy a black hoodie', due: null, priority: 'none' });
+    expect(parseQuickAdd('Buy a black hoodie', NOW)).toEqual({ title: 'Buy a black hoodie', due: null, priority: 'none', repeat: null });
   });
 
   it('parses today / tomorrow', () => {

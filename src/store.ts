@@ -1,5 +1,6 @@
-import { daysUntil, today } from './dates';
-import type { AppState, List, Selection, Task } from './types';
+import { daysUntil, today, toISODate } from './dates';
+import { nextDue } from './recurrence';
+import type { AppState, Habit, List, Selection, Task } from './types';
 
 export const LIST_COLORS = ['#6366f1', '#ec4899', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#0ea5e9', '#a855f7'];
 
@@ -16,6 +17,7 @@ export function initialState(): AppState {
       { id: 'work', name: 'Work', emoji: '💼', color: '#6366f1' },
     ],
     tasks: [],
+    habits: [],
   };
 }
 
@@ -29,6 +31,10 @@ export type Action =
   | { type: 'addList'; list: List }
   | { type: 'updateList'; id: string; patch: Partial<List> }
   | { type: 'deleteList'; id: string }
+  | { type: 'addHabit'; habit: Pick<Habit, 'name'> & Partial<Habit> }
+  | { type: 'updateHabit'; id: string; patch: Partial<Habit> }
+  | { type: 'deleteHabit'; id: string }
+  | { type: 'toggleHabit'; id: string; date: string }
   | { type: 'setTheme'; theme: AppState['theme'] }
   | { type: 'replace'; state: AppState };
 
@@ -55,15 +61,45 @@ export function reducer(state: AppState, action: Action): AppState {
         ...state,
         tasks: state.tasks.map((t) => (t.id === action.id ? { ...t, ...action.patch } : t)),
       };
-    case 'toggleTask':
+    case 'toggleTask': {
+      const task = state.tasks.find((t) => t.id === action.id);
+      if (!task) return state;
+      const now = action.now ?? Date.now();
+
+      if (!task.done) {
+        // Completing a repeating task creates the next copy.
+        let next: Task | null = null;
+        if (task.repeat) {
+          next = {
+            ...task,
+            id: uid(),
+            done: false,
+            completedAt: null,
+            createdAt: now,
+            due: nextDue(task.repeat, task.due, toISODate(new Date(now))),
+            nextId: null,
+          };
+        }
+        const tasks = state.tasks.map((t) =>
+          t.id === task.id ? { ...t, done: true, completedAt: now, nextId: next?.id ?? null } : t,
+        );
+        return { ...state, tasks: next ? [...tasks, next] : tasks };
+      }
+
+      // Un-completing: remove the copy it created, if that's still untouched.
+      const spawned = task.nextId ? state.tasks.find((t) => t.id === task.nextId) : undefined;
+      const removeSpawned = spawned && !spawned.done;
       return {
         ...state,
-        tasks: state.tasks.map((t) =>
-          t.id === action.id
-            ? { ...t, done: !t.done, completedAt: t.done ? null : (action.now ?? Date.now()) }
-            : t,
-        ),
+        tasks: state.tasks
+          .filter((t) => !(removeSpawned && t.id === spawned!.id))
+          .map((t) =>
+            t.id === task.id
+              ? { ...t, done: false, completedAt: null, nextId: null, repeat: removeSpawned ? spawned!.repeat : t.repeat }
+              : t,
+          ),
       };
+    }
     case 'deleteTask':
       return { ...state, tasks: state.tasks.filter((t) => t.id !== action.id) };
     case 'reorderTasks': {
@@ -92,6 +128,39 @@ export function reducer(state: AppState, action: Action): AppState {
         lists: state.lists.filter((l) => l.id !== action.id),
         tasks: state.tasks.filter((t) => t.listId !== action.id),
       };
+    case 'addHabit': {
+      const habit: Habit = {
+        id: uid(),
+        emoji: '✨',
+        color: LIST_COLORS[state.habits.length % LIST_COLORS.length],
+        days: [0, 1, 2, 3, 4, 5, 6],
+        log: [],
+        createdAt: Date.now(),
+        ...action.habit,
+      };
+      return { ...state, habits: [...state.habits, habit] };
+    }
+    case 'updateHabit':
+      return {
+        ...state,
+        habits: state.habits.map((h) => (h.id === action.id ? { ...h, ...action.patch } : h)),
+      };
+    case 'deleteHabit':
+      return { ...state, habits: state.habits.filter((h) => h.id !== action.id) };
+    case 'toggleHabit':
+      return {
+        ...state,
+        habits: state.habits.map((h) =>
+          h.id !== action.id
+            ? h
+            : {
+                ...h,
+                log: h.log.includes(action.date)
+                  ? h.log.filter((d) => d !== action.date)
+                  : [...h.log, action.date].sort(),
+              },
+        ),
+      };
     case 'setTheme':
       return { ...state, theme: action.theme };
     case 'replace':
@@ -115,6 +184,8 @@ export function selectTasks(tasks: Task[], sel: Selection, now: string = today()
       case 'all':
         result = tasks.filter((t) => !t.done);
         break;
+      case 'habits':
+        return [];
       case 'completed':
         return tasks.filter((t) => t.done).sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
     }

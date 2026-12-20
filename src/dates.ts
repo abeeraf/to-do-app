@@ -55,3 +55,9 @@ export function nextWeekday(name: string, from: string = today()): string | null
   if (delta === 0) delta = 7;
   return addDays(from, delta);
 }
+
+/** Day of the week for a date: 0 = Sunday … 6 = Saturday. */
+export function weekday(iso: string): number {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).getDay();
+}

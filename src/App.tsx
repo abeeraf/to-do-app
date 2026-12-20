@@ -9,11 +9,13 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { HabitsPage, HabitStrip } from './components/Habits';
 import { Sidebar } from './components/Sidebar';
 import { TaskDetail } from './components/TaskDetail';
 import { TaskRow } from './components/TaskRow';
 import { formatDue, today } from './dates';
 import { parseQuickAdd } from './quickAdd';
+import { describeRepeat } from './recurrence';
 import { selectTasks } from './store';
 import { useTodoStore } from './useTodoStore';
 import type { Selection, SmartView } from './types';
@@ -23,6 +25,7 @@ const VIEW_TITLES: Record<SmartView, { title: string; icon: string; empty: strin
   upcoming: { title: 'Upcoming', icon: '📅', empty: 'No upcoming tasks with a due date.' },
   all: { title: 'All tasks', icon: '📋', empty: 'No open tasks. Add one above.' },
   completed: { title: 'Completed', icon: '✅', empty: 'Completed tasks will show up here.' },
+  habits: { title: 'Habits', icon: '🔥', empty: '' },
 };
 
 export default function App() {
@@ -61,7 +64,8 @@ export default function App() {
 
   // Manual reordering only makes sense where the order is manual.
   const canReorder = selection.kind === 'list' || selection.view === 'all' || selection.view === 'today';
-  const canAdd = !(selection.kind === 'smart' && selection.view === 'completed');
+  const isHabits = selection.kind === 'smart' && selection.view === 'habits';
+  const canAdd = !isHabits && !(selection.kind === 'smart' && selection.view === 'completed');
 
   const header =
     selection.kind === 'list'
@@ -74,7 +78,10 @@ export default function App() {
     if (!preview || !preview.title) return;
     const listId = selection.kind === 'list' ? selection.listId : state.lists[0].id;
     const due = preview.due ?? (selection.kind === 'smart' && selection.view === 'today' ? today() : null);
-    dispatch({ type: 'addTask', task: { title: preview.title, listId, due, priority: preview.priority } });
+    dispatch({
+      type: 'addTask',
+      task: { title: preview.title, listId, due, priority: preview.priority, repeat: preview.repeat },
+    });
     setDraft('');
   };
 
@@ -130,6 +137,12 @@ export default function App() {
           )}
         </header>
 
+        {selection.kind === 'smart' && selection.view === 'today' && (
+          <HabitStrip habits={state.habits} dispatch={dispatch} />
+        )}
+
+        {isHabits && <HabitsPage habits={state.habits} dispatch={dispatch} />}
+
         {canAdd && (
           <div className="quick-add">
             <span className="quick-add__plus">＋</span>
@@ -141,12 +154,13 @@ export default function App() {
                 if (e.key === 'Enter') addTask();
                 if (e.key === 'Escape') setDraft('');
               }}
-              placeholder='Add a task… try "Call library tomorrow !high"'
+              placeholder='Add a task… try "Call library tomorrow !high" or "Workout daily"'
               aria-label="Add a task"
             />
-            {preview && (preview.due || preview.priority !== 'none') && (
+            {preview && (preview.due || preview.priority !== 'none' || preview.repeat) && (
               <div className="quick-add__hints">
                 {preview.due && <span className="chip">📅 {formatDue(preview.due)}</span>}
+                {preview.repeat && <span className="chip">🔁 {describeRepeat(preview.repeat)}</span>}
                 {preview.priority !== 'none' && (
                   <span className={`chip chip--prio-${preview.priority}`}>⚑ {preview.priority}</span>
                 )}
@@ -155,7 +169,7 @@ export default function App() {
           </div>
         )}
 
-        {visible.length === 0 ? (
+        {isHabits ? null : visible.length === 0 ? (
           <div className="empty">
             <div className="empty__icon">{header.icon}</div>
             <p>{header.empty}</p>

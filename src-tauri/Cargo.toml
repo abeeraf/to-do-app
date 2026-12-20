@@ -1,6 +1,6 @@
 [package]
 name = "to-do-app"
-version = "0.1.0"
+version = "0.3.0"
 description = "A rich-text to-do list app"
 authors = ["Abeera Fatima"]
 license = "MIT"

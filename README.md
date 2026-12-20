@@ -17,6 +17,7 @@ Tasks get rich-text notes with custom sizes, colours and highlights, and you can
 - **Light, dark or system theme**
 - **Keyboard shortcuts:** `⌘N` focuses quick add, `Esc` closes the details panel
 - Works offline, and data stays on your machine
+- **AI connector (MCP):** Claude and ChatGPT can read, add, edit and complete your tasks
 
 ### Quick-add syntax
 
@@ -73,6 +74,44 @@ The bundle ends up in `src-tauri/target/release/bundle/`.
 npm test
 ```
 
+## Connect Claude and ChatGPT (MCP)
+
+The app saves tasks to a plain JSON file:
+
+```
+~/Library/Application Support/com.abeeraf.todo/tasks.json
+```
+
+The connector in `mcp/` is a [Model Context Protocol](https://modelcontextprotocol.io) server that reads and writes that same file.
+The app checks the file every second, so changes made by an assistant appear right away.
+
+**Tools it provides:** `list_lists`, `list_tasks` (today / upcoming / all / completed, by list, or by search), `add_task`, `update_task`, `complete_task`, `delete_task` and `create_list`.
+
+### Claude Desktop
+
+```bash
+npm run mcp:setup
+```
+
+This builds the connector and adds it to Claude Desktop's config, saving a backup of the old config first.
+Quit Claude completely (⌘Q) and reopen it. Then try *"What's on my to-do list today?"* or *"Add 'LeetCode: two sum' for tomorrow, high priority."*
+
+### ChatGPT
+
+ChatGPT only connects to MCP servers over public HTTPS, so run the connector in HTTP mode and expose it with a tunnel:
+
+```bash
+npm run mcp:build
+node mcp/dist/todo-mcp.mjs --http          # prints a URL with a secret path
+cloudflared tunnel --url http://127.0.0.1:8787   # brew install cloudflared
+```
+
+In ChatGPT, turn on **Developer mode** (Settings → Apps → Advanced), create an app with the URL `https://<tunnel-host>/mcp/<secret>` and choose **No authentication**.
+
+> The secret in the URL is the only protection, and anyone who has the full URL can edit your tasks. Don't share it. Stop the tunnel when you're not using it. To change the secret, delete `mcp-token` in the data folder.
+
+Your Mac has to be awake, with the connector and the tunnel running, for ChatGPT to reach it. Depending on your plan, ChatGPT may only allow read-only tools for custom connectors.
+
 ## Project structure
 
 ```
@@ -86,7 +125,11 @@ src/
     TaskRow.tsx      # one task in the list
     TaskDetail.tsx   # details panel
     RichEditor.tsx   # TipTap editor and formatting toolbar
-src-tauri/           # Rust / Tauri desktop shell
+mcp/
+  index.ts           # connector entry point (stdio or --http)
+  server.ts          # MCP tools
+  repository.ts      # reads/writes tasks.json using the app's reducer
+src-tauri/           # Rust / Tauri desktop shell (file storage commands)
 ```
 
 ## Roadmap
@@ -94,7 +137,8 @@ src-tauri/           # Rust / Tauri desktop shell
 - [ ] Subtasks and checklists inside notes
 - [ ] Recurring tasks (daily habits)
 - [ ] Menu-bar quick add and native notifications for due tasks
-- [ ] SQLite storage via a Tauri plugin
+- [ ] Calendar view (Google / iCloud)
+- [ ] Home-screen and desktop widgets
 - [ ] iOS and Android builds with Tauri mobile
 
 ## License

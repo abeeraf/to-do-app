@@ -352,6 +352,18 @@ button {
   gap: 6px;
 }
 
+.banner {
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.banner--error {
+  background: rgba(239, 68, 68, 0.1);
+  color: var(--danger);
+}
+
 /* ---------- Tasks ---------- */
 
 .task-list {

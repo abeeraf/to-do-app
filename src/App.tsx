@@ -14,7 +14,8 @@ import { TaskDetail } from './components/TaskDetail';
 import { TaskRow } from './components/TaskRow';
 import { formatDue, today } from './dates';
 import { parseQuickAdd } from './quickAdd';
-import { selectTasks, useTodoStore } from './store';
+import { selectTasks } from './store';
+import { useTodoStore } from './useTodoStore';
 import type { Selection, SmartView } from './types';
 
 const VIEW_TITLES: Record<SmartView, { title: string; icon: string; empty: string }> = {
@@ -25,7 +26,7 @@ const VIEW_TITLES: Record<SmartView, { title: string; icon: string; empty: strin
 };
 
 export default function App() {
-  const [state, dispatch] = useTodoStore();
+  const [state, dispatch, storageError] = useTodoStore();
   const [selection, setSelection] = useState<Selection>({ kind: 'smart', view: 'today' });
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -106,6 +107,7 @@ export default function App() {
 
       <main className="main">
         <div className="main__drag" data-tauri-drag-region />
+        {storageError && <div className="banner banner--error">Couldn't save your tasks: {storageError}</div>}
         <header className="main__header">
           <h1>
             <span className="main__icon">{header.icon}</span>

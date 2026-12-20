@@ -1,8 +1,5 @@
-import { useEffect, useReducer } from 'react';
 import { daysUntil, today } from './dates';
 import type { AppState, List, Selection, Task } from './types';
-
-const STORAGE_KEY = 'to-do-app:v1';
 
 export const LIST_COLORS = ['#6366f1', '#ec4899', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#0ea5e9', '#a855f7'];
 
@@ -100,34 +97,6 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'replace':
       return action.state;
   }
-}
-
-function load(): AppState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as AppState;
-      if (Array.isArray(parsed.lists) && Array.isArray(parsed.tasks) && parsed.lists.length > 0) {
-        return { ...initialState(), ...parsed };
-      }
-    }
-  } catch {
-    // Corrupt or unavailable storage: fall back to a fresh state.
-  }
-  return initialState();
-}
-
-/** App state with automatic persistence to localStorage. */
-export function useTodoStore() {
-  const [state, dispatch] = useReducer(reducer, undefined, load);
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // Storage full or unavailable; keep working in memory.
-    }
-  }, [state]);
-  return [state, dispatch] as const;
 }
 
 /** Tasks to show for a selection, in display order. */

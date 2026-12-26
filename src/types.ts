@@ -28,6 +28,14 @@ export interface Task {
   completedAt: number | null;
   /** Manual sort position within its list (lower comes first). */
   order: number;
+  start?: string; // local YYYY-MM-DDTHH:mm
+  duration?: number;
+  dueTime?: string;
+  steps?: { title: string; done: boolean }[];
+  reminder?: import('./schedule').Reminder;
+  snoozedUntil?: number;
+  snoozes?: number;
+  alertedAt?: number;
   repeat?: Repeat | null;
   /** For a completed repeating task: the id of the next copy it created. */
   nextId?: string | null;
@@ -53,12 +61,11 @@ export interface List {
   color: string;
 }
 
-export type SmartView = 'today' | 'upcoming' | 'all' | 'completed' | 'habits';
+export type SmartView =
+  'overdue' | 'planner' | 'dashboard' | 'today' | 'upcoming' | 'all' | 'completed' | 'habits';
 
 /** What the main pane is showing: a smart view or a specific list. */
-export type Selection =
-  | { kind: 'smart'; view: SmartView }
-  | { kind: 'list'; listId: string };
+export type Selection = { kind: 'smart'; view: SmartView } | { kind: 'list'; listId: string };
 
 export interface AppState {
   lists: List[];

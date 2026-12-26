@@ -80,5 +80,5 @@ export function useTodoStore() {
     return () => window.clearInterval(id);
   }, [ready, storage]);
 
-  return [state, dispatch, error] as const;
+  return [state, dispatch, error, ready] as const;
 }

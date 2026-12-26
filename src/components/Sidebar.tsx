@@ -5,11 +5,14 @@ import { countOpen, LIST_COLORS, uid, type Action } from '../store';
 import type { AppState, Selection, SmartView } from '../types';
 
 const SMART_VIEWS: { view: SmartView; label: string; icon: string }[] = [
-  { view: 'today', label: 'Today', icon: '☀️' },
-  { view: 'upcoming', label: 'Upcoming', icon: '📅' },
-  { view: 'all', label: 'All tasks', icon: '📋' },
-  { view: 'habits', label: 'Habits', icon: '🔥' },
-  { view: 'completed', label: 'Completed', icon: '✅' },
+  { view: 'dashboard', label: 'Dashboard', icon: '◫' },
+  { view: 'all', label: 'Tasks', icon: '☷' },
+  { view: 'planner', label: 'Planner', icon: '▦' },
+  { view: 'habits', label: 'Habits', icon: '◎' },
+  { view: 'today', label: 'Today', icon: '☼' },
+  { view: 'upcoming', label: 'Upcoming', icon: '◷' },
+  { view: 'overdue', label: 'Overdue', icon: '!' },
+  { view: 'completed', label: 'Completed', icon: '✓' },
 ];
 
 const EMOJIS = ['📌', '🌿', '💼', '🎯', '📚', '💪', '🛒', '💡', '🧠', '✨', '🏠', '🎓'];
@@ -28,7 +31,9 @@ export function Sidebar({ state, dispatch, selection, onSelect }: Props) {
 
   const isSel = (s: Selection) =>
     s.kind === selection.kind &&
-    (s.kind === 'smart' ? s.view === (selection as typeof s).view : s.listId === (selection as typeof s).listId);
+    (s.kind === 'smart'
+      ? s.view === (selection as typeof s).view
+      : s.listId === (selection as typeof s).listId);
 
   const createList = () => {
     const trimmed = name.trim();
@@ -70,11 +75,18 @@ export function Sidebar({ state, dispatch, selection, onSelect }: Props) {
                 ? state.habits.filter((h) => isScheduled(h, now) && !isDone(h, now)).length
                 : countOpen(state.tasks, sel);
           return (
-            <button key={view} className={`nav-item${isSel(sel) ? ' is-active' : ''}`} onClick={() => onSelect(sel)}>
-              <span className="nav-item__icon">{icon}</span>
-              <span className="nav-item__label">{label}</span>
-              {count > 0 && <span className="nav-item__count">{count}</span>}
-            </button>
+            <div key={view}>
+              {view === 'today' && <h4>Smart lists</h4>}
+              <button
+                key={view}
+                className={`nav-item${isSel(sel) ? ' is-active' : ''}`}
+                onClick={() => onSelect(sel)}
+              >
+                <span className="nav-item__icon">{icon}</span>
+                <span className="nav-item__label">{label}</span>
+                {count > 0 && <span className="nav-item__count">{count}</span>}
+              </button>
+            </div>
           );
         })}
       </nav>
@@ -98,7 +110,10 @@ export function Sidebar({ state, dispatch, selection, onSelect }: Props) {
                 }}
                 onDelete={() => {
                   const n = state.tasks.filter((t) => t.listId === list.id).length;
-                  if (n === 0 || window.confirm(`Delete "${list.name}" and its ${n} task${n === 1 ? '' : 's'}?`)) {
+                  if (
+                    n === 0 ||
+                    window.confirm(`Delete "${list.name}" and its ${n} task${n === 1 ? '' : 's'}?`)
+                  ) {
                     dispatch({ type: 'deleteList', id: list.id });
                     setEditingId(null);
                     if (isSel(sel)) onSelect({ kind: 'smart', view: 'today' });
@@ -187,7 +202,11 @@ function ListEditor(props: ListEditorProps) {
       />
       <div className="list-editor__row">
         {EMOJIS.map((em) => (
-          <button key={em} className={`emoji-btn${em === emoji ? ' is-active' : ''}`} onClick={() => setEmoji(em)}>
+          <button
+            key={em}
+            className={`emoji-btn${em === emoji ? ' is-active' : ''}`}
+            onClick={() => setEmoji(em)}
+          >
             {em}
           </button>
         ))}

@@ -1,8 +1,18 @@
+import { deadline } from './schedule';
 import { daysUntil, today, toISODate } from './dates';
 import { nextDue } from './recurrence';
 import type { AppState, Habit, List, Selection, Task } from './types';
 
-export const LIST_COLORS = ['#6366f1', '#ec4899', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#0ea5e9', '#a855f7'];
+export const LIST_COLORS = [
+  '#6366f1',
+  '#ec4899',
+  '#f97316',
+  '#eab308',
+  '#22c55e',
+  '#14b8a6',
+  '#0ea5e9',
+  '#a855f7',
+];
 
 export const uid = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -59,7 +69,18 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'updateTask':
       return {
         ...state,
-        tasks: state.tasks.map((t) => (t.id === action.id ? { ...t, ...action.patch } : t)),
+        tasks: state.tasks.map((t) =>
+          t.id === action.id
+            ? {
+                ...t,
+                ...action.patch,
+                ...('due' in action.patch || 'dueTime' in action.patch || 'reminder' in action.patch
+                  ? { snoozes: 0, alertedAt: 0, snoozedUntil: 0 }
+                  : {}),
+                ...(action.patch.due === null ? { dueTime: undefined, reminder: undefined } : {}),
+              }
+            : t,
+        ),
       };
     case 'toggleTask': {
       const task = state.tasks.find((t) => t.id === action.id);
@@ -72,6 +93,11 @@ export function reducer(state: AppState, action: Action): AppState {
         if (task.repeat) {
           next = {
             ...task,
+            start: undefined,
+            snoozes: 0,
+            alertedAt: 0,
+            snoozedUntil: 0,
+            steps: task.steps?.map((step) => ({ ...step, done: false })),
             id: uid(),
             done: false,
             completedAt: null,
@@ -95,7 +121,13 @@ export function reducer(state: AppState, action: Action): AppState {
           .filter((t) => !(removeSpawned && t.id === spawned!.id))
           .map((t) =>
             t.id === task.id
-              ? { ...t, done: false, completedAt: null, nextId: null, repeat: removeSpawned ? spawned!.repeat : t.repeat }
+              ? {
+                  ...t,
+                  done: false,
+                  completedAt: null,
+                  nextId: null,
+                  repeat: removeSpawned ? spawned!.repeat : t.repeat,
+                }
               : t,
           ),
       };
@@ -176,8 +208,17 @@ export function selectTasks(tasks: Task[], sel: Selection, now: string = today()
   } else {
     switch (sel.view) {
       case 'today':
-        result = tasks.filter((t) => t.due != null && daysUntil(t.due, now) <= 0 && (!t.done || isToday(t, now)));
+        result = tasks.filter(
+          (t) => t.due != null && daysUntil(t.due, now) <= 0 && (!t.done || isToday(t, now)),
+        );
         break;
+      case 'dashboard':
+      case 'planner':
+        return [];
+      case 'overdue':
+        return tasks
+          .filter((t) => !t.done && deadline(t) < Date.now())
+          .sort((a, b) => deadline(a) - deadline(b));
       case 'upcoming':
         result = tasks.filter((t) => !t.done && t.due != null && daysUntil(t.due, now) > 0);
         return result.sort((a, b) => a.due!.localeCompare(b.due!) || a.order - b.order);

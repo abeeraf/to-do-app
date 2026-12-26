@@ -73,6 +73,25 @@ fn state_mtime(app: AppHandle) -> Result<u64, String> {
     Ok(mtime_ms(&data_path(&app)?))
 }
 
+// Pass task text as data, never as AppleScript source.
+#[tauri::command]
+async fn deadline_alert(message: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let result = std::process::Command::new("/usr/bin/osascript")
+            .args(["-e", "on run argv", "-e", r#"display notification (item 1 of argv) with title "To-Do""#, "-e", "end run", "--"])
+            .arg(message)
+            .status()
+            .map_err(|e| e.to_string())?;
+        if !result.success() {
+            return Err("Notification failed".into());
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = message;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -86,7 +105,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![read_state, write_state, state_mtime])
+        .invoke_handler(tauri::generate_handler![read_state, write_state, state_mtime, deadline_alert])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
 }

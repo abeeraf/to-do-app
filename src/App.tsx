@@ -94,7 +94,14 @@ export default function App() {
   }, [openTaskId, creating]);
 
   const order = ['Overdue', 'Morning', 'Afternoon', 'Evening', 'Anytime', 'Completed'];
-  const visible = selectTasks(state.tasks, selection);
+  const visible = selectTasks(state.tasks, selection, today(new Date(now)), now);
+  // Tasks from earlier days aren't in Today; point to them instead.
+  const overdueCount =
+    view === 'today'
+      ? selectTasks(state.tasks, { kind: 'smart', view: 'overdue' }, today(new Date(now)), now).filter(
+          (t) => t.due !== today(new Date(now)),
+        ).length
+      : 0;
   if (view === 'today') visible.sort((a, b) => order.indexOf(group(a, now)) - order.indexOf(group(b, now)));
   const select = (sel: Selection) => {
     setSelection(sel);
@@ -204,7 +211,7 @@ export default function App() {
           </nav>
         )}
         {view === 'dashboard' ? (
-          <Dashboard state={state} dispatch={dispatch} open={open} now={now} />
+          <Dashboard state={state} dispatch={dispatch} open={open} now={now} onSelect={select} />
         ) : (
           <>
             <header className="main__header">
@@ -241,6 +248,12 @@ export default function App() {
             ) : (
               <>
                 {isHabits && <HabitsPage habits={state.habits} dispatch={dispatch} />}
+
+                {overdueCount > 0 && (
+                  <button className="overdue-link" onClick={() => select({ kind: 'smart', view: 'overdue' })}>
+                    {overdueCount} overdue from earlier ›
+                  </button>
+                )}
 
                 {canAdd && (
                   <div className="quick-add">

@@ -128,10 +128,10 @@ export function createServer(repo: TaskRepository = new TaskRepository()): McpSe
     {
       title: 'List tasks',
       description:
-        'Find tasks. Filter by a smart view (today = due today or overdue, upcoming = due later, ' +
+        'Find tasks. Filter by a smart view (today = due today, overdue = past its deadline, upcoming = due later, ' +
         'all = every open task, completed), by list, or by text search. Returns task ids for other tools.',
       inputSchema: {
-        view: z.enum(['today', 'upcoming', 'all', 'completed']).optional().describe('Defaults to "all"'),
+        view: z.enum(['today', 'overdue', 'upcoming', 'all', 'completed']).optional().describe('Defaults to "all"'),
         list: z.string().optional().describe('List name or id'),
         search: z.string().optional().describe('Case-insensitive text to look for in titles and descriptions'),
         include_completed: z.boolean().optional().describe('Include completed tasks when filtering by list'),

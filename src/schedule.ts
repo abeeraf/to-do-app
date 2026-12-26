@@ -18,11 +18,51 @@ export function clock(date: number | string) {
 export function monday(day: string) {
   return addDays(day, -((weekday(day) + 6) % 7));
 }
+/** Time of day a task is planned for: its scheduled start if it has one, else its due time. */
+export function plannedTime(t: Task): string | undefined {
+  return t.start?.slice(11, 16) || t.dueTime || undefined;
+}
 export function group(t: Task, now: number) {
   if (t.done) return 'Completed';
   if (deadline(t) < now) return 'Overdue';
-  if (!t.dueTime) return 'Anytime';
-  return t.dueTime < '12:00' ? 'Morning' : t.dueTime < '17:00' ? 'Afternoon' : 'Evening';
+  const time = plannedTime(t);
+  if (!time) return 'Anytime';
+  return time < '12:00' ? 'Morning' : time < '17:00' ? 'Afternoon' : 'Evening';
+}
+/** "45 min", "3 h 20 min", "2 d 4 h". */
+export function humanize(ms: number) {
+  const mins = Math.max(0, Math.round(Math.abs(ms) / 60000));
+  if (mins < 60) return mins + ' min';
+  const h = Math.floor(mins / 60);
+  if (h < 24) return h + ' h' + (mins % 60 ? ' ' + (mins % 60) + ' min' : '');
+  const d = Math.floor(h / 24);
+  return d + ' d' + (h % 24 ? ' ' + (h % 24) + ' h' : '');
+}
+/**
+ * Side-by-side layout for overlapping calendar blocks. Blocks that overlap,
+ * directly or through a chain, form a cluster and share its columns.
+ */
+export function layoutBlocks<T extends { id: string; start: number; end: number }>(items: T[]) {
+  const sorted = [...items].sort((a, b) => a.start - b.start || b.end - a.end);
+  const out = new Map<string, { column: number; columns: number }>();
+  let cluster: { id: string; column: number }[] = [];
+  let columnsEnd: number[] = [];
+  let clusterEnd = -Infinity;
+  const flush = () => {
+    for (const c of cluster) out.set(c.id, { column: c.column, columns: columnsEnd.length });
+    cluster = [];
+    columnsEnd = [];
+  };
+  for (const item of sorted) {
+    if (item.start >= clusterEnd) flush();
+    let column = columnsEnd.findIndex((end) => end <= item.start);
+    if (column === -1) column = columnsEnd.push(item.end) - 1;
+    else columnsEnd[column] = item.end;
+    cluster.push({ id: item.id, column });
+    clusterEnd = Math.max(clusterEnd, item.end);
+  }
+  flush();
+  return out;
 }
 // Return the latest actionable alert, skipping missed repeats after sleep.
 export function alertAt(t: Task, now: number) {

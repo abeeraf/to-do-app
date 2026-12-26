@@ -1,9 +1,10 @@
 import { useEffect, useState, type Dispatch } from 'react';
-import { toISODate, addDays } from '../dates';
-import { clock, deadline, monday } from '../schedule';
-import { sky, condition } from '../sky';
+import { toISODate, addDays, formatDue } from '../dates';
+import { clock, deadline, humanize, monday } from '../schedule';
+import { approxLocation, condition, sky, usesFahrenheit } from '../sky';
 import { isScheduled } from '../recurrence';
-import type { AppState } from '../types';
+import { selectTasks } from '../store';
+import type { AppState, Selection } from '../types';
 import type { Action } from '../store';
 import { HabitStrip } from './Habits';
 
@@ -21,7 +22,8 @@ function Weather({ now }: { now: number }) {
     if (!place) return;
     const controller = new AbortController();
     const [latitude, longitude] = place.split(',');
-    const key = 'weather:' + place;
+    const unit = usesFahrenheit() ? 'fahrenheit' : 'celsius';
+    const key = 'weather:' + place + ':' + unit;
     async function refresh() {
       try {
         const cache = JSON.parse(localStorage.getItem(key) || 'null');
@@ -34,7 +36,8 @@ function Weather({ now }: { now: number }) {
             latitude +
             '&longitude=' +
             longitude +
-            '&current=weather_code,temperature_2m',
+            '&current=weather_code,temperature_2m&temperature_unit=' +
+            unit,
           { signal: controller.signal },
         );
         if (!res.ok) throw Error();
@@ -58,8 +61,9 @@ function Weather({ now }: { now: number }) {
       clearInterval(timer);
     };
   }, [place]);
-  const [lat, lon] = place.split(',').map(Number);
-  const { altitude, morning, phase, lit } = sky(now, lat, lon ?? -new Date(now).getTimezoneOffset() / 4);
+  // Until a location is set, estimate it from the time zone (never assume the equator).
+  const [lat, lon] = place ? place.split(',').map(Number) : approxLocation(now);
+  const { altitude, morning, phase, lit } = sky(now, lat, lon);
   const night = altitude < -6;
   const scene = night
     ? 'night'
@@ -93,14 +97,14 @@ function Weather({ now }: { now: number }) {
             }}
           />
         )}
-        <span>{report ? report.temperature + '°C' : '☼'}</span>
+        <span>{report ? Math.round(report.temperature) + (usesFahrenheit() ? '°F' : '°C') : '☼'}</span>
       </summary>
       <div className="glass location">
         <b>{Math.round(lit * 100)}% moon illumination</b>
         <p>
           {place
             ? 'Coordinates ' + place
-            : 'Using approximate local daylight. Set a location for solar times and weather.'}
+            : 'Using an approximate location from your time zone. Set a location for exact sunrise, sunset and weather.'}
         </p>
         <p>
           Weather sends rounded coordinates to{' '}
@@ -121,12 +125,17 @@ function Weather({ now }: { now: number }) {
           <button>Use coordinates</button>
         </form>
         <button
-          onClick={() =>
-            navigator.geolocation?.getCurrentPosition(
+          onClick={() => {
+            if (!navigator.geolocation) {
+              setError('Location isn’t available here. Enter coordinates instead.');
+              return;
+            }
+            navigator.geolocation.getCurrentPosition(
               (p) => save(p.coords.latitude.toFixed(2) + ',' + p.coords.longitude.toFixed(2)),
-              () => setError('Enter coordinates manually'),
-            )
-          }
+              () => setError('Couldn’t get your location. Enter coordinates instead.'),
+              { timeout: 10000 },
+            );
+          }}
         >
           Use my location
         </button>
@@ -150,21 +159,27 @@ export function Dashboard({
   dispatch,
   open,
   now,
+  onSelect,
 }: {
   state: AppState;
   dispatch: Dispatch<Action>;
   open: (id: string) => void;
   now: number;
+  onSelect: (sel: Selection) => void;
 }) {
   const date = toISODate(new Date(now));
-  const day = state.tasks.filter((t) => t.due === date);
+  // Same tasks as the Today list, so the ring and the list always agree.
+  const day = selectTasks(state.tasks, { kind: 'smart', view: 'today' }, date, now);
   const done = day.filter((t) => t.done).length;
-  const next = state.tasks.filter((t) => !t.done && t.due).sort((a, b) => deadline(a) - deadline(b))[0];
+  const open_ = state.tasks.filter((t) => !t.done && t.due);
+  const overdue = open_.filter((t) => deadline(t) < now).length;
+  const next = open_.filter((t) => deadline(t) >= now).sort((a, b) => deadline(a) - deadline(b))[0];
   const days = Array.from({ length: 7 }, (_, i) => addDays(monday(date), i));
-  const counts = days.map(
-    (d) => state.tasks.filter((t) => !t.done && (t.start?.slice(0, 10) || t.due) === d).length,
+  // All tasks planned for each day (done or not), so finishing work doesn't shrink the chart.
+  const counts = days.map((d) => state.tasks.filter((t) => (t.start?.slice(0, 10) || t.due) === d).length);
+  const doneCounts = days.map(
+    (d) => state.tasks.filter((t) => t.done && (t.start?.slice(0, 10) || t.due) === d).length,
   );
-  const minutes = next ? Math.ceil((deadline(next) - now) / 60000) : 0;
   return (
     <div className="dash">
       <div>
@@ -188,22 +203,27 @@ export function Dashboard({
         <Weather now={now} />
         {next ? (
           <button onClick={() => open(next.id)}>
-            <small>{minutes < 0 ? 'Overdue' : 'Next deadline'}</small>
+            <small>Next deadline</small>
             <strong>
-              {next.due !== date && next.due + ' '}
+              {next.due !== date && formatDue(next.due!, date) + ' · '}
               {next.dueTime ? clock(deadline(next)) : 'End of day'}
             </strong>
-            {next.title} · {Math.abs(minutes)} min {minutes < 0 ? 'late' : 'left'}
+            {next.title} · {humanize(deadline(next) - now)} left
           </button>
         ) : (
-          <p>No pending deadlines</p>
+          <p>No upcoming deadlines</p>
+        )}
+        {overdue > 0 && (
+          <button className="overdue-link" onClick={() => onSelect({ kind: 'smart', view: 'overdue' })}>
+            {overdue} overdue ›
+          </button>
         )}
       </section>
       <section className="glass workload">
         <h2>Weekly workload</h2>
         <div className="bars">
           {days.map((d, i) => (
-            <div key={d} title={d + ' · ' + counts[i] + ' open tasks'}>
+            <div key={d} title={formatDue(d, date) + ' · ' + doneCounts[i] + ' of ' + counts[i] + ' done'}>
               <small>{counts[i]}</small>
               <i
                 style={{

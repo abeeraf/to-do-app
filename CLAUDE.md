@@ -23,7 +23,7 @@ Run `npm test` and `npm run build` before committing.
 
 ## Architecture
 
-- `src/types.ts`: data model (`AppState` = lists, tasks, habits and theme; `Task`, `List`, `Habit`, `Repeat`).
+- `src/types.ts`: data model (`AppState` = lists, tasks, habits and theme; `Task`, `List`, `Habit`, `Repeat`). Tasks also have optional `start` (local `YYYY-MM-DDTHH:mm`), `duration` (minutes), `dueTime`, `steps` (subtasks) and `reminder` plus reminder state (`alertedAt`, `snoozes`, `snoozedUntil`).
 - `src/store.ts`: the **single reducer** (`reducer`, `Action`) plus selectors (`selectTasks`, `countOpen`). All state changes go through this reducer, which the app and the MCP connector both use. Add new behaviour here as an action, not in components.
 - `src/useTodoStore.ts`: React hook that wraps the reducer and handles persistence (debounced saves, and polls for outside changes every second).
 - `src/persistence.ts`: storage backends. In Tauri: a JSON file via the Rust commands `read_state`, `write_state` and `state_mtime`. In a browser: localStorage.
@@ -31,7 +31,10 @@ Run `npm test` and `npm run build` before committing.
 - `src/recurrence.ts`: repeat rules (`nextDue`, `firstDue`, `describeRepeat`) and habit streaks (`streak`, `bestStreak`).
 - `src/quickAdd.ts`: natural-language parser for the add box (dates, `!high` priorities, repeat phrases such as `every mon wed fri`).
 - `src/dates.ts`: local-date helpers. **All dates are local `YYYY-MM-DD` strings**; never use UTC `toISOString()` for dates.
-- `src/components/`: `Sidebar`, `TaskRow`, `TaskDetail` (right panel), `RichEditor` (TipTap and toolbar), `Habits` (Today strip and Habits page).
+- `src/schedule.ts`: deadlines (`deadline`), reminder timing (`alertAt`), Today grouping by planned time (`group`, `plannedTime`), `humanize` countdowns and `layoutBlocks` for overlapping calendar blocks.
+- `src/sky.ts`: sun/moon position, weather codes, `approxLocation` (from the time zone) and `usesFahrenheit`.
+- `src/components/`: `Sidebar`, `TaskRow`, `TaskDetail` (right panel), `RichEditor` (TipTap and toolbar), `Habits` (Today strip and Habits page), `Dashboard` (deadline card with sky/weather, ring, workload, habits), `Planner` (day/week/month calendar; dnd-kit drag and resize) and `Reminders` (`Timing` fields in the detail panel, `Alerts` popup).
+- Styles: `src/index.css` (base) plus `src/noir.css` (Noir & Ivory design, loaded after it).
 - `mcp/`: MCP connector so Claude and ChatGPT can manage tasks. `server.ts` defines the tools, `repository.ts` reads and writes the same `tasks.json` using the app's reducer, and `index.ts` runs it over stdio (Claude Desktop) or `--http` (ChatGPT via a tunnel; a secret URL path is the only auth).
 
 ### Behaviour to preserve
@@ -39,6 +42,11 @@ Run `npm test` and `npm run build` before committing.
 - Completing a repeating task creates the next copy (`toggleTask` in the reducer). Un-completing removes that copy if it hasn't been touched.
 - Task descriptions are stored as HTML (`Task.notes`). The connector converts them to and from plain text with `- ` bullets.
 - New tasks go to the top (`order` = min − 1). Completed tasks sink to the bottom of a list.
+- **Scheduling never changes the deadline**: the Planner only sets `start`/`duration`.
+- Today = tasks due today (plus ones finished today). Tasks from earlier days are in Overdue.
+- Reminder state resets only when the deadline moves or reminders are switched on, not when settings change.
+- The next copy of a repeating task keeps its time block, shifted by the same number of days as the deadline.
+- Reminders currently need the app running (macOS notifications go through `osascript`).
 - The data file format must stay backward compatible: new fields are optional, and `parseState` merges with `initialState()`.
 
 ## Conventions
@@ -51,10 +59,10 @@ Run `npm test` and `npm run build` before committing.
 
 ## Roadmap (next up, in order)
 
-1. Reminders and native notifications for due tasks
-2. Day timeline view: time-blocked tasks plus calendar events (Google and iCloud through private iCal links, read-only), with a "now" line, top-3 priorities and the habits row
-3. Subtasks and checklists
-4. Global quick-entry shortcut and a menu-bar item
+1. Reliable notifications: Tauri notification plugin, keep running in the menu bar when the window closes, launch at login
+2. MCP connector support for start, duration, due time, subtasks and reminders
+3. Design pass against the Noir & Ivory mockups (merge the two stylesheets, smaller headings, thin monochrome icons)
+4. Calendar events in the Planner (Google and iCloud through private iCal links, read-only); global quick-entry shortcut
 5. Tags and saved filters; focus (Pomodoro) timer; stats
 6. Widgets: these need **Swift WidgetKit** extensions (Tauri can't build widgets). Small/medium = upcoming tasks; large = today's schedule. They need shared storage (an App Group).
 7. Sync across devices, then iOS and Android builds through Tauri mobile

@@ -45,9 +45,18 @@ describe('reducer', () => {
 });
 
 describe('selectTasks', () => {
-  it('Today includes overdue and due-today tasks', () => {
-    const titles = selectTasks(withTasks().tasks, { kind: 'smart', view: 'today' }, NOW).map((t) => t.title);
-    expect(titles.sort()).toEqual(['A', 'C']);
+  it('Today shows tasks due today; earlier ones are in Overdue', () => {
+    const tasks = withTasks().tasks;
+    expect(selectTasks(tasks, { kind: 'smart', view: 'today' }, NOW).map((t) => t.title)).toEqual(['A']);
+    const overdue = selectTasks(tasks, { kind: 'smart', view: 'overdue' }, NOW, new Date(2026, 11, 19, 12).getTime());
+    expect(overdue.map((t) => t.title)).toEqual(['C']);
+  });
+
+  it('Today keeps an overdue task you finished today', () => {
+    let s = withTasks();
+    const c = s.tasks.find((t) => t.title === 'C')!;
+    s = reducer(s, { type: 'toggleTask', id: c.id, now: new Date(2026, 11, 19, 9).getTime() });
+    expect(selectTasks(s.tasks, { kind: 'smart', view: 'today' }, NOW).map((t) => t.title).sort()).toEqual(['A', 'C']);
   });
 
   it('Upcoming is sorted by due date', () => {

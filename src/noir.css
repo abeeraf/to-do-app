@@ -660,3 +660,58 @@ button:hover {
 .detail__title {
   min-height: 40px;
 }
+
+/* ---------- Fixes: overdue links, planner drag/resize, completed blocks ---------- */
+.overdue-link {
+  align-self: flex-start;
+  margin: 0 0 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+.deadline > .overdue-link {
+  width: auto;
+  margin: 0 20px 16px;
+  padding: 4px 10px;
+}
+.slots.is-over,
+.tray.is-over {
+  background-color: color-mix(in srgb, var(--brand) 6%, transparent);
+}
+.slot.is-dragging,
+.block.is-dragging {
+  opacity: 0.35;
+}
+.drag-overlay {
+  height: 100%;
+  cursor: grabbing;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.slot .resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.slot .resize:hover {
+  background: color-mix(in srgb, var(--brand) 35%, transparent);
+  border-radius: 0 0 6px 6px;
+}
+.block {
+  touch-action: none;
+}
+.block__duration {
+  color: var(--text-muted);
+}
+.slot.is-done .block,
+.block.is-done {
+  opacity: 0.5;
+  text-decoration: line-through;
+  border-left-color: var(--text-muted);
+}

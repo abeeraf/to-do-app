@@ -144,6 +144,7 @@ export function Alerts({ tasks, now, dispatch }: { tasks: Task[]; now: number; d
   const [active, setActive] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [failure, setFailure] = useState(false);
+  const [pastError, setPastError] = useState(false);
   const sent = useRef(new Map<string, number>());
   useEffect(() => {
     for (const t of tasks) {
@@ -178,7 +179,11 @@ export function Alerts({ tasks, now, dispatch }: { tasks: Task[]; now: number; d
           onSubmit={(e) => {
             e.preventDefault();
             const value = String(new FormData(e.currentTarget).get('deadline'));
-            if (Date.parse(value) <= Date.now()) return;
+            if (Date.parse(value) <= Date.now()) {
+              setPastError(true);
+              return;
+            }
+            setPastError(false);
             dispatch({
               type: 'updateTask',
               id: t.id,
@@ -194,9 +199,17 @@ export function Alerts({ tasks, now, dispatch }: { tasks: Task[]; now: number; d
             required
             min={localMinute(now + 60000)}
             defaultValue={localMinute(now + 3600000)}
+            onChange={() => setPastError(false)}
           />
+          {pastError && <small role="alert">Pick a time in the future.</small>}
           <button>Save deadline</button>
-          <button type="button" onClick={() => setEditing(null)}>
+          <button
+            type="button"
+            onClick={() => {
+              setEditing(null);
+              setPastError(false);
+            }}
+          >
             Back
           </button>
         </form>

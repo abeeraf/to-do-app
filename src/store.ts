@@ -1,5 +1,5 @@
 import { deadline } from './schedule';
-import { daysUntil, today, toISODate } from './dates';
+import { addDays, daysUntil, today, toISODate } from './dates';
 import { nextDue } from './recurrence';
 import type { AppState, Habit, List, Selection, Task } from './types';
 
@@ -69,18 +69,22 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'updateTask':
       return {
         ...state,
-        tasks: state.tasks.map((t) =>
-          t.id === action.id
-            ? {
-                ...t,
-                ...action.patch,
-                ...('due' in action.patch || 'dueTime' in action.patch || 'reminder' in action.patch
-                  ? { snoozes: 0, alertedAt: 0, snoozedUntil: 0 }
-                  : {}),
-                ...(action.patch.due === null ? { dueTime: undefined, reminder: undefined } : {}),
-              }
-            : t,
-        ),
+        tasks: state.tasks.map((t) => {
+          if (t.id !== action.id) return t;
+          const p = action.patch;
+          // Start reminders afresh only when the deadline moves or reminders are switched on,
+          // not when reminder settings are tweaked (that would re-fire an alert already seen).
+          const timingChanged =
+            ('due' in p && p.due !== t.due) ||
+            ('dueTime' in p && p.dueTime !== t.dueTime) ||
+            ('reminder' in p && !t.reminder && !!p.reminder);
+          return {
+            ...t,
+            ...p,
+            ...(timingChanged ? { snoozes: 0, alertedAt: 0, snoozedUntil: 0 } : {}),
+            ...(p.due === null ? { dueTime: undefined, reminder: undefined } : {}),
+          };
+        }),
       };
     case 'toggleTask': {
       const task = state.tasks.find((t) => t.id === action.id);
@@ -91,9 +95,14 @@ export function reducer(state: AppState, action: Action): AppState {
         // Completing a repeating task creates the next copy.
         let next: Task | null = null;
         if (task.repeat) {
+          const due = nextDue(task.repeat, task.due, toISODate(new Date(now)));
           next = {
             ...task,
-            start: undefined,
+            // Keep the time block, moved by as many days as the deadline moved.
+            start:
+              task.start && task.due
+                ? addDays(task.start.slice(0, 10), daysUntil(due, task.due)) + task.start.slice(10)
+                : undefined,
             snoozes: 0,
             alertedAt: 0,
             snoozedUntil: 0,
@@ -102,7 +111,7 @@ export function reducer(state: AppState, action: Action): AppState {
             done: false,
             completedAt: null,
             createdAt: now,
-            due: nextDue(task.repeat, task.due, toISODate(new Date(now))),
+            due,
             nextId: null,
           };
         }
@@ -201,15 +210,21 @@ export function reducer(state: AppState, action: Action): AppState {
 }
 
 /** Tasks to show for a selection, in display order. */
-export function selectTasks(tasks: Task[], sel: Selection, now: string = today()): Task[] {
+export function selectTasks(
+  tasks: Task[],
+  sel: Selection,
+  now: string = today(),
+  nowMs: number = Date.now(),
+): Task[] {
   let result: Task[];
   if (sel.kind === 'list') {
     result = tasks.filter((t) => t.listId === sel.listId);
   } else {
     switch (sel.view) {
       case 'today':
-        result = tasks.filter(
-          (t) => t.due != null && daysUntil(t.due, now) <= 0 && (!t.done || isToday(t, now)),
+        // Due today, plus anything finished today. Tasks from earlier days live in Overdue.
+        result = tasks.filter((t) =>
+          t.done ? t.due != null && daysUntil(t.due, now) <= 0 && isToday(t, now) : t.due === now,
         );
         break;
       case 'dashboard':
@@ -217,7 +232,7 @@ export function selectTasks(tasks: Task[], sel: Selection, now: string = today()
         return [];
       case 'overdue':
         return tasks
-          .filter((t) => !t.done && deadline(t) < Date.now())
+          .filter((t) => !t.done && deadline(t) < nowMs)
           .sort((a, b) => deadline(a) - deadline(b));
       case 'upcoming':
         result = tasks.filter((t) => !t.done && t.due != null && daysUntil(t.due, now) > 0);
@@ -243,6 +258,6 @@ function isToday(t: Task, now: string): boolean {
   return iso === now;
 }
 
-export function countOpen(tasks: Task[], sel: Selection, now: string = today()): number {
-  return selectTasks(tasks, sel, now).filter((t) => !t.done).length;
+export function countOpen(tasks: Task[], sel: Selection, now: string = today(), nowMs = Date.now()): number {
+  return selectTasks(tasks, sel, now, nowMs).filter((t) => !t.done).length;
 }

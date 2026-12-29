@@ -83,3 +83,48 @@ export function alertAt(t: Task, now: number) {
 export function matches(t: Task, ids: string[]) {
   return !t.done && (!ids.length || ids.includes(t.listId));
 }
+
+/** What the desktop shell needs to fire a task's reminders on its own (see set_reminders in lib.rs). */
+export interface AlertPlan {
+  id: string;
+  message: string;
+  strict: boolean;
+  times: number[];
+  repeatFrom?: number;
+  repeatEvery?: number;
+}
+
+/**
+ * Upcoming alert times for a task, worked out with the same rules as `alertAt`,
+ * so the background timer and the in-app alerts always agree.
+ */
+export function alertPlan(t: Task, now: number): AlertPlan | null {
+  const r = t.reminder;
+  const d = deadline(t);
+  if (!r || t.done || !t.dueTime || !Number.isFinite(d)) return null;
+  const first = d - r.lead * 60000;
+  const every = r.interval * 60000;
+  const candidates = [first, d, t.snoozedUntil ?? 0].filter((c) => c > now).sort((a, b) => a - b);
+  const times: number[] = [];
+  let sim: Task = t;
+  for (const c of candidates) {
+    const at = alertAt(sim, c);
+    if (at !== null && at > now && !times.includes(at)) {
+      times.push(at);
+      sim = { ...sim, alertedAt: at };
+    }
+  }
+  const plan: AlertPlan = {
+    id: t.id,
+    message: t.title + ' · due ' + clock(d),
+    strict: r.mode === 'strict',
+    times,
+  };
+  if (r.mode === 'strict' && every > 0) {
+    // Keep nagging after the deadline, every `interval`, from the first slot not yet covered.
+    const after = Math.max(now, t.snoozedUntil ?? 0, ...times, d);
+    plan.repeatFrom = d + (Math.floor((after - d) / every) + 1) * every;
+    plan.repeatEvery = every;
+  }
+  return plan.times.length || plan.repeatFrom ? plan : null;
+}

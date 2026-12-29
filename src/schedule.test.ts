@@ -114,3 +114,29 @@ it('estimates location from the time zone instead of assuming the equator', asyn
   expect(usesFahrenheit('en-US')).toBe(true);
   expect(usesFahrenheit('en-GB')).toBe(false);
 });
+it('plans upcoming alerts for the background timer', async () => {
+  const { alertPlan } = await import('./schedule');
+  // t: due 2026-12-21 10:00, strict, 30 min lead, every 5 min (see top of file).
+  const before = alertPlan(t, d - 60 * minute)!;
+  expect(before.times).toEqual([d - 30 * minute, d]);
+  expect(before.strict).toBe(true);
+  expect(before.repeatFrom).toBe(d + 5 * minute);
+  expect(before.repeatEvery).toBe(5 * minute);
+
+  // Overdue: no one-off alerts left, keep repeating from the next slot.
+  const late = alertPlan({ ...t, alertedAt: d + 10 * minute }, d + 12 * minute)!;
+  expect(late.times).toEqual([]);
+  expect(late.repeatFrom).toBe(d + 15 * minute);
+
+  // Snoozed: alert again when the snooze ends.
+  const snoozed = alertPlan({ ...t, alertedAt: d, snoozedUntil: d + 7 * minute }, d + minute)!;
+  expect(snoozed.times).toEqual([d + 7 * minute]);
+  expect(snoozed.repeatFrom).toBe(d + 10 * minute);
+
+  // Standard mode: lead alert and deadline alert only.
+  const standard = alertPlan({ ...t, reminder: { ...defaults, mode: 'standard' } }, d - 60 * minute)!;
+  expect(standard.times).toEqual([d - 30 * minute, d]);
+  expect(standard.repeatFrom).toBeUndefined();
+
+  expect(alertPlan({ ...t, done: true }, d - 60 * minute)).toBeNull();
+});

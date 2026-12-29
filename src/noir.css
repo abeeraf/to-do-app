@@ -715,3 +715,13 @@ button:hover {
   text-decoration: line-through;
   border-left-color: var(--text-muted);
 }
+
+.login-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}

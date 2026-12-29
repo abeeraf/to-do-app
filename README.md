@@ -19,6 +19,7 @@ Tasks get rich-text notes with custom sizes, colours and highlights, and you can
 - **Drag-and-drop reordering**, with mouse or keyboard
 - **Light, dark or system theme**
 - **Keyboard shortcuts:** `⌘N` focuses quick add, `Esc` closes the details panel
+- **Reminders that keep working with the window closed:** To-Do stays in the menu bar, and you can have it open at login
 - Works offline, and data stays on your machine
 - **AI connector (MCP):** Claude and ChatGPT can read, add, edit and complete your tasks
 
@@ -145,7 +146,7 @@ src-tauri/           # Rust / Tauri desktop shell (file storage commands)
 
 - [ ] Subtasks and checklists inside notes
 - [x] Recurring tasks and habits
-- [ ] Reminders and notifications
+- [x] Reminders and notifications
 - [ ] Day timeline view (time-blocking with calendar events)
 - [ ] Menu-bar quick add and native notifications for due tasks
 - [ ] Calendar view (Google / iCloud)

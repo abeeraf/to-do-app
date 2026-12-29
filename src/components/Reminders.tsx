@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { today } from '../dates';
-import { alertAt, clock, deadline, defaults, type Reminder } from '../schedule';
+import { alertAt, alertPlan, clock, deadline, defaults, type AlertPlan, type Reminder } from '../schedule';
 import type { Task } from '../types';
 import type { Action } from '../store';
 
@@ -95,7 +95,10 @@ export function Timing({ task: t, update }: { task: Task; update: (patch: Partia
                 {r.mode === 'strict' && ' · Repeat from ' + clock(d + r.interval * 60000)}
               </p>
             )}
-            <small>Keep To-Do running for alerts.</small>
+            <small>
+              Alerts still arrive when the window is closed: To-Do keeps running in the menu bar. Quitting it
+              stops them.
+            </small>
           </>
         )}
       </details>
@@ -146,6 +149,22 @@ export function Alerts({ tasks, now, dispatch }: { tasks: Task[]; now: number; d
   const [failure, setFailure] = useState(false);
   const [pastError, setPastError] = useState(false);
   const sent = useRef(new Map<string, number>());
+  const lastPlans = useRef('');
+
+  // Desktop app: hand the upcoming alert times to the native side, which fires the
+  // notifications itself, so they keep coming while the window is hidden.
+  useEffect(() => {
+    if (!isTauri()) return;
+    const plans = tasks.map((t) => alertPlan(t, Date.now())).filter((p): p is AlertPlan => p !== null);
+    const json = JSON.stringify(plans);
+    if (json === lastPlans.current) return;
+    lastPlans.current = json;
+    invoke('set_reminders', { plans })
+      .then(() => setFailure(false))
+      .catch(() => setFailure(true));
+  }, [tasks]);
+
+  // In the window: show the alert panel and remember what's been alerted.
   useEffect(() => {
     for (const t of tasks) {
       const at = alertAt(t, now);
@@ -157,10 +176,6 @@ export function Alerts({ tasks, now, dispatch }: { tasks: Task[]; now: number; d
       sent.current.set(t.id, at);
       dispatch({ type: 'updateTask', id: t.id, patch: { alertedAt: at } });
       setActive((ids) => (ids.includes(t.id) ? ids : [...ids, t.id]));
-      if (isTauri())
-        void invoke('deadline_alert', { message: t.title + ' · Due ' + clock(deadline(t)) }).catch(() =>
-          setFailure(true),
-        );
     }
   }, [tasks, now, dispatch]);
   const t = tasks.find(
@@ -224,7 +239,7 @@ export function Alerts({ tasks, now, dispatch }: { tasks: Task[]; now: number; d
         {deadline(t) < now ? 'Overdue' : 'Due'} · {clock(deadline(t))}
       </strong>
       <h3>{t.title}</h3>
-      {failure && <p>Desktop notification unavailable</p>}
+      {failure && <p>Couldn’t set up desktop notifications. Alerts will only show here.</p>}
       <button
         onClick={() => {
           dispatch({ type: 'toggleTask', id: t.id });

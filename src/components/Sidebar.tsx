@@ -1,4 +1,6 @@
-import { useState, type Dispatch } from 'react';
+import { useEffect, useState, type Dispatch } from 'react';
+import { isTauri } from '@tauri-apps/api/core';
+import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart';
 import { today } from '../dates';
 import { isDone, isScheduled } from '../recurrence';
 import { countOpen, LIST_COLORS, uid, type Action } from '../store';
@@ -167,6 +169,7 @@ export function Sidebar({ state, dispatch, selection, onSelect }: Props) {
         <button className="ghost-btn" onClick={cycleTheme} title="Switch theme">
           {state.theme === 'dark' ? '🌙 Dark' : state.theme === 'light' ? '🌞 Light' : '🖥️ System'}
         </button>
+        <OpenAtLogin />
       </div>
     </aside>
   );
@@ -237,5 +240,35 @@ function ListEditor(props: ListEditorProps) {
         </button>
       </div>
     </div>
+  );
+}
+
+/** Desktop only: start To-Do (hidden, in the menu bar) when you log in, so reminders are never missed. */
+function OpenAtLogin() {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!isTauri()) return;
+    isEnabled()
+      .then(setEnabled)
+      .catch(() => setEnabled(null));
+  }, []);
+  if (enabled === null) return null;
+  return (
+    <label className="login-toggle" title="Start To-Do in the menu bar when you log in">
+      <input
+        type="checkbox"
+        checked={enabled}
+        onChange={async (e) => {
+          const on = e.target.checked;
+          try {
+            await (on ? enable() : disable());
+            setEnabled(on);
+          } catch {
+            setEnabled(!on);
+          }
+        }}
+      />
+      Open at login
+    </label>
   );
 }
